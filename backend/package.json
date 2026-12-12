@@ -6,14 +6,18 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc --noEmit",
-    "build": "tsc -p tsconfig.build.json",
-    "start": "node dist/index.js"
+    "build": "tsc -p tsconfig.build.json && node -e \"fs.mkdirSync('dist/db',{recursive:true});fs.copyFileSync('src/db/schema.sql','dist/db/schema.sql')\"",
+    "start": "node dist/index.js",
+    "db:setup": "tsx src/db/setup.ts",
+    "db:reset": "tsx src/db/setup.ts --reset"
   },
   "dependencies": {
+    "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
     "tsx": "^4.23.15"
   }
 }
