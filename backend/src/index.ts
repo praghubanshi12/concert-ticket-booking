@@ -1,4 +1,5 @@
-import { createApp, logger } from "./app.js";
+import { createApp } from "./app.js";
+import { logger } from "./logger.js";
 import { config } from "./config.js";
 import { pool } from "./db/pool.js";
 
