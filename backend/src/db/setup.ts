@@ -1,6 +1,6 @@
 // Kept apart from API start-up so several API replicas never race to change the schema.
 import { pool, withTransaction } from "./pool.js";
-import { applySchema } from "./schema.js";
+import { applySchema, dropSchema } from "./schema.js";
 import { seedDefaultConcerts } from "./seed.js";
 import type { Tier } from "../constants/tiers.js";
 
@@ -15,9 +15,8 @@ try {
     // both seed it. The lock makes the second wait; it then sees the first one's rows and skips.
     await client.query("SELECT pg_advisory_xact_lock($1)", [SETUP_LOCK_KEY]);
     if (reset) {
-      // Dropping (not truncating) lets an edited schema.sql reach an existing database,
-      // and restarts the ids so concerts are 1 and 2 again.
-      await client.query("DROP TABLE IF EXISTS tickets, bookings, concerts");
+      // Restarts the ids too, so concerts are 1 and 2 again.
+      await dropSchema(client);
     }
     await applySchema(client);
     await seedDefaultConcerts(client);

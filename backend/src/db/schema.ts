@@ -9,3 +9,9 @@ export async function applySchema(client: pg.ClientBase): Promise<void> {
   const sql = await readFile(schemaFile, "utf8");
   await client.query(sql);
 }
+
+// Dropping rather than truncating lets an edited schema.sql reach an existing database
+// and restarts the ids. Children first, because tickets and bookings reference concerts.
+export async function dropSchema(client: pg.ClientBase): Promise<void> {
+  await client.query("DROP TABLE IF EXISTS tickets, bookings, concerts");
+}

@@ -69,11 +69,21 @@ async function seedConcertIfMissing(
   const concertId = inserted.rows[0]!.id;
 
   for (const tier of TIERS) {
-    await client.query(
-      `INSERT INTO tickets (concert_id, tier, label)
-       SELECT $1, $2::text, $2::text || '-' || lpad(n::text, 3, '0')
-       FROM generate_series(1, $3::int) AS n`,
-      [concertId, tier, TIER_STOCK[tier]],
-    );
+    await insertTickets(client, concertId, tier, TIER_STOCK[tier]);
   }
+}
+
+// One row per ticket, labelled VIP-001, VIP-002, ... within the concert.
+export async function insertTickets(
+  client: pg.ClientBase | pg.Pool,
+  concertId: number,
+  tier: Tier,
+  count: number,
+): Promise<void> {
+  await client.query(
+    `INSERT INTO tickets (concert_id, tier, label)
+     SELECT $1, $2::text, $2::text || '-' || lpad(n::text, 3, '0')
+     FROM generate_series(1, $3::int) AS n`,
+    [concertId, tier, count],
+  );
 }
