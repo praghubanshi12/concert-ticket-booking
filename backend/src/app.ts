@@ -1,6 +1,7 @@
 import express from "express";
 import helmet from "helmet";
 import { httpLogger } from "./logger.js";
+import { bookingsRouter } from "./bookings/routes.js";
 import { errorHandler, notFoundHandler } from "./errors.js";
 import { healthRouter } from "./health/routes.js";
 
@@ -11,6 +12,7 @@ export function createApp(): express.Express {
   app.use(express.json());
 
   app.use(healthRouter);
+  app.use(bookingsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -14,3 +14,10 @@ export const TIER_PRICES_CENTS: Readonly<Record<Tier, number>> = Object.freeze({
   [TIER.FRONT_ROW]: 5000,
   [TIER.GA]: 1000,
 });
+
+// How a tier reads in a message to a buyer.
+export const TIER_NAMES: Readonly<Record<Tier, string>> = Object.freeze({
+  [TIER.VIP]: "VIP",
+  [TIER.FRONT_ROW]: "Front Row",
+  [TIER.GA]: "General Admission",
+});
