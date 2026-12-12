@@ -225,3 +225,59 @@ export async function findBookingView(bookingId: string): Promise<BookingView> {
     tickets: row.tickets,
   };
 }
+
+export interface UserBookingView extends BookingView {
+  concertName: string;
+}
+
+// The buyer's bookings across all concerts, newest first, in one query. Tickets shown are
+// the ones the booking still owns: booked, or held inside the hold window. A pending
+// booking with no live hold left is shown as expired: a retry would settle it that way,
+// and a crashed request would otherwise leave it pending forever. No background job
+// rewrites the row. (A payment slower than the hold can still confirm it later if the
+// tickets were not resold; settle decides, this is a read-time view.)
+export async function listBookingsForUser(
+  userId: string,
+): Promise<UserBookingView[]> {
+  const result = await pool.query<{
+    id: string;
+    concert_id: number;
+    concert_name: string;
+    status: BookingStatus;
+    total_cents: number;
+    created_at: Date;
+    tickets: BookedTicket[];
+  }>(
+    `SELECT b.id, b.concert_id, c.name AS concert_name, b.total_cents, b.created_at,
+       CASE WHEN b.status = $2 AND count(t.id) = 0 THEN $3 ELSE b.status END AS status,
+       COALESCE(
+         json_agg(json_build_object('id', t.id, 'tier', t.tier, 'label', t.label) ORDER BY t.id)
+           FILTER (WHERE t.id IS NOT NULL),
+         '[]'
+       ) AS tickets
+     FROM bookings b
+     JOIN concerts c ON c.id = b.concert_id
+     -- Live hold: the same test as hasLiveHold.
+     LEFT JOIN tickets t ON t.booking_id = b.id
+       AND (t.status = $4 OR (t.status = $5 AND t.hold_expires_at > now()))
+     WHERE b.user_id = $1
+     GROUP BY b.id, c.name
+     ORDER BY b.created_at DESC, b.id`,
+    [
+      userId,
+      BOOKING_STATUS.PENDING,
+      BOOKING_STATUS.EXPIRED,
+      TICKET_STATUS.BOOKED,
+      TICKET_STATUS.HELD,
+    ],
+  );
+  return result.rows.map((row) => ({
+    id: row.id,
+    concertId: row.concert_id,
+    concertName: row.concert_name,
+    status: row.status,
+    totalCents: row.total_cents,
+    createdAt: row.created_at.toISOString(),
+    tickets: row.tickets,
+  }));
+}
