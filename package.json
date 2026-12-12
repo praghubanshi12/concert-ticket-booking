@@ -1,5 +1,5 @@
 {
-  "name": "concert-tickets",
+  "name": "concert-ticket-booking",
   "private": true,
   "workspaces": [
     "backend",
