@@ -1,0 +1,5 @@
+docs/
+.claude/
+.superpowers/
+**/dist/
+package-lock.json
