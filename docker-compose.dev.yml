@@ -1,5 +1,0 @@
-# Applied by `npm run db:up` only: the reviewer's `docker compose up` publishes no database port.
-services:
-  db:
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
