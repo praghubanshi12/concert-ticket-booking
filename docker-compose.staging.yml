@@ -1,33 +1,35 @@
 # Staging: layered on docker-compose.yml, which stays the dev setup with port 8080.
 #   docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --build
-# No port is published here: an already running Traefik reaches the containers over its
-# Docker network and routes by host name. The TRAEFIK_* values must match that Traefik.
+# No port is published here: the server's running Traefik reaches the containers over the
+# external traefik-public network and routes by host name.
 services:
   api:
-    networks: [default, traefik]
+    networks: [default, traefik-public]
     labels:
       - traefik.enable=true
       # The container is on two networks; Traefik must use the one it shares.
-      - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
+      - traefik.docker.network=traefik-public
       - traefik.http.routers.concert-api.rule=Host(`${API_DOMAIN:-apiconcert.pranayaraghubanshi.com}`)
-      - traefik.http.routers.concert-api.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
-      - traefik.http.routers.concert-api.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.routers.concert-api.entrypoints=websecure
+      - traefik.http.routers.concert-api.tls=true
+      - traefik.http.routers.concert-api.tls.certresolver=letsencrypt
       - traefik.http.services.concert-api.loadbalancer.server.port=3000
 
   web:
     # Drops the dev port 8080 from docker-compose.yml.
     ports: !reset []
     restart: unless-stopped
-    networks: [default, traefik]
+    networks: [default, traefik-public]
     labels:
       - traefik.enable=true
-      - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
+      - traefik.docker.network=traefik-public
       - traefik.http.routers.concert-web.rule=Host(`${WEB_DOMAIN:-concert.pranayaraghubanshi.com}`)
-      - traefik.http.routers.concert-web.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
-      - traefik.http.routers.concert-web.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.routers.concert-web.entrypoints=websecure
+      - traefik.http.routers.concert-web.tls=true
+      - traefik.http.routers.concert-web.tls.certresolver=letsencrypt
       - traefik.http.services.concert-web.loadbalancer.server.port=80
 
 networks:
-  traefik:
+  traefik-public:
     external: true
-    name: ${TRAEFIK_NETWORK:-traefik}
+    name: traefik-public
