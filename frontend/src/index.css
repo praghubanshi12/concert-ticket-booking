@@ -1,0 +1,60 @@
+:root {
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #18181b;
+  background: #ffffff;
+  --blue: #1d4ed8;
+  --red: #b91c1c;
+  --green: #15803d;
+  --border: #d4d4d8;
+  --muted: #52525b;
+  --orange: #c2410c;
+  --subtle-bg: #f4f4f5;
+  --control: #71717a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+select,
+input {
+  font: inherit;
+}
+
+button {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  background: #ffffff;
+  color: #18181b;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+select {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  background: #ffffff;
+  color: #18181b;
+}
+
+/* Visible for keyboard users on every control. */
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}

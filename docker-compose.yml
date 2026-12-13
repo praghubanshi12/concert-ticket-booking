@@ -1,31 +1,52 @@
+# The database is an existing Postgres server, not a container: its address and login come
+# from the root .env (POSTGRES_HOST, POSTGRES_PORT, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB).
+# Inside a container "localhost" is the container itself; for a server on this machine use
+# POSTGRES_HOST=host.docker.internal.
 services:
-  db:
-    image: postgres:16
-    # Same variables and defaults as backend/src/config.ts, read from the root .env.
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-admin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-admin!123!}
+  # Applies the schema and seed once, then exits. Kept out of the API so replicas never race on DDL.
+  setup:
+    # Same image as api, built once by the api service.
+    image: concert-ticket-booking-api
+    pull_policy: never
+    command: ["node", "dist/db/setup.js"]
+    environment: &backend-env
+      POSTGRES_HOST: ${POSTGRES_HOST:?set POSTGRES_HOST in .env}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-concert_booking}
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: concert-ticket-booking-api
+    environment: *backend-env
+    restart: unless-stopped
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    # The image has no curl; Node 22 has a global fetch.
     healthcheck:
-      # -h localhost: during first-volume init the server listens only on the Unix socket,
-      # so a socket check could report healthy before the real server is up.
       test:
         [
           "CMD",
-          "pg_isready",
-          "-h",
-          "localhost",
-          "-U",
-          "${POSTGRES_USER:-admin}",
-          "-d",
-          "${POSTGRES_DB:-concert_booking}",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 2s
       timeout: 3s
       retries: 30
 
-volumes:
-  pgdata:
+  # nginx serves the built UI and proxies /api and /health to api: the only published port.
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: concert-ticket-booking-web
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy

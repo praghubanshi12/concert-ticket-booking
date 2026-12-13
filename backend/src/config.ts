@@ -1,11 +1,12 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { buildDatabaseUrl } from "./db/databaseUrl.js";
 
 // Resolved from this file, not process.cwd(): `npm run dev -w backend` runs inside backend/.
 const rootEnvFile = fileURLToPath(new URL("../../.env", import.meta.url));
 if (existsSync(rootEnvFile)) {
-  // Variables already set in the environment win, so tests can point DATABASE_URL at concert_booking_test.
+  // Variables already set in the environment win over the file.
   process.loadEnvFile(rootEnvFile);
 }
 
@@ -13,13 +14,13 @@ const positiveInt = z.coerce.number().int().positive();
 
 const envSchema = z.object({
   PORT: positiveInt.default(3000),
-  // Same names and defaults as docker-compose.yml, so one .env drives both.
+  // Where the Postgres server is. docker-compose.yml passes the same keys to its containers.
   POSTGRES_USER: z.string().min(1).default("admin"),
   POSTGRES_PASSWORD: z.string().min(1).default("admin!123!"),
   POSTGRES_DB: z.string().min(1).default("concert_booking"),
   POSTGRES_HOST: z.string().min(1).default("localhost"),
   POSTGRES_PORT: positiveInt.default(5432),
-  // Overrides the URL built from POSTGRES_*; tests set it to point at concert_booking_test.
+  // Overrides the URL built from POSTGRES_*.
   DATABASE_URL: z.string().min(1).optional(),
   DB_POOL_MAX: positiveInt.default(20),
   DB_STATEMENT_TIMEOUT_MS: positiveInt.default(5000),
@@ -35,14 +36,6 @@ const envSchema = z.object({
     .default(0),
 });
 
-// process.loadEnvFile does not expand ${VAR}, so the URL is assembled here instead of in .env.
-function buildDatabaseUrl(env: z.infer<typeof envSchema>): string {
-  const user = encodeURIComponent(env.POSTGRES_USER);
-  const password = encodeURIComponent(env.POSTGRES_PASSWORD);
-  const db = encodeURIComponent(env.POSTGRES_DB);
-  return `postgres://${user}:${password}@${env.POSTGRES_HOST}:${env.POSTGRES_PORT}/${db}`;
-}
-
 function loadConfig() {
   const parsed = envSchema.safeParse(process.env);
   if (!parsed.success) {
@@ -54,7 +47,15 @@ function loadConfig() {
   const env = parsed.data;
   return Object.freeze({
     port: env.PORT,
-    databaseUrl: env.DATABASE_URL ?? buildDatabaseUrl(env),
+    databaseUrl:
+      env.DATABASE_URL ??
+      buildDatabaseUrl({
+        host: env.POSTGRES_HOST,
+        port: env.POSTGRES_PORT,
+        user: env.POSTGRES_USER,
+        password: env.POSTGRES_PASSWORD,
+        database: env.POSTGRES_DB,
+      }),
     dbPoolMax: env.DB_POOL_MAX,
     dbStatementTimeoutMs: env.DB_STATEMENT_TIMEOUT_MS,
     dbIdleInTxTimeoutMs: env.DB_IDLE_IN_TX_TIMEOUT_MS,
