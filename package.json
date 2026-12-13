@@ -16,6 +16,8 @@
     "typecheck": "npm run typecheck --workspaces",
     "build": "npm run build --workspaces",
     "db:setup": "npm run db:setup -w backend",
+    "db:schema": "npm run db:schema -w backend",
+    "db:seed": "npm run db:seed -w backend",
     "db:reset": "npm run db:reset -w backend",
     "test": "npm run test -w backend"
   },
