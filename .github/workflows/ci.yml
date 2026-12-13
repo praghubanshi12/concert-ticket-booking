@@ -10,37 +10,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# The test database, defined once. Must match the fallback URL in
-# backend/test/testDatabaseUrl.ts, which the tests use to reach it.
-env:
-  POSTGRES_USER: admin
-  POSTGRES_PASSWORD: "admin!123!"
-  POSTGRES_DB: concert_booking_test
-
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: ${{ env.POSTGRES_USER }}
-          POSTGRES_PASSWORD: ${{ env.POSTGRES_PASSWORD }}
-          POSTGRES_DB: ${{ env.POSTGRES_DB }}
-          # Read by pg_isready inside the container, so the health check needs no credentials.
-          PGUSER: ${{ env.POSTGRES_USER }}
-          PGDATABASE: ${{ env.POSTGRES_DB }}
-        ports:
-          - 5432:5432
-        # Over TCP, like docker-compose.yml: on a fresh volume the socket answers
-        # before the real server is up.
-        options: >-
-          --health-cmd "pg_isready -h localhost"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
 
     # No test settings here: backend/vitest.config.ts owns them, so CI and local runs match.
     steps:
@@ -65,7 +38,8 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Test against Postgres 16
+      # The database layer is an in-memory fake (backend/test/fakeDb.ts), so no Postgres here.
+      - name: Test
         run: npm test
 
       - name: Build
