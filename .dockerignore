@@ -1,0 +1,10 @@
+# Both images build from the repo root (one shared package-lock.json); Docker reads only this file.
+**/node_modules
+**/dist
+.env
+.env.*
+.git
+docs
+.claude
+.superpowers
+.github
