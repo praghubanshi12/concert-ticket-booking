@@ -1,5 +1,4 @@
-// The only place these strings are spelled in TypeScript. The CHECK constraint on
-// tickets.status in db/schema.sql must list the same values.
+// Must match the CHECK constraint on tickets.status in db/schema.sql.
 export const TICKET_STATUS = Object.freeze({
   AVAILABLE: "available",
   HELD: "held",

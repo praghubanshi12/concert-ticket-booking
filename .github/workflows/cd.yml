@@ -1,7 +1,7 @@
 name: CD (staging)
 
-# Called by ci.yml after its checks pass on a push to dev, or run by hand from the Actions tab.
-# A workflow_run trigger was not used: it only fires once this file is on the default branch.
+# Called by ci.yml after checks pass on a push to dev, or run manually from the Actions tab.
+# (workflow_run would only fire once this file is on the default branch.)
 on:
   workflow_call:
   workflow_dispatch:
@@ -21,8 +21,8 @@ jobs:
       group: deploy-staging
       cancel-in-progress: false
 
-    # The server builds the images from a git checkout of the exact commit; its .env (untracked)
-    # holds the database login and domains. No registry, and no secrets leave GitHub but the SSH key.
+    # The server builds images from a checkout of this exact commit, using its own untracked
+    # .env. No registry is involved, and only the SSH key leaves GitHub.
     env:
       SHA: ${{ github.sha }}
       APP_DIR: ${{ vars.STAGING_APP_DIR || '~/concert-ticket-booking' }}

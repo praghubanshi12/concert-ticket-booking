@@ -21,11 +21,9 @@ function nextPollDelay(): number {
   return POLL_INTERVAL_MS + (Math.random() * 2 - 1) * POLL_JITTER_MS;
 }
 
-// The shared core of the read hooks. `fetcher` must be stable (a module function).
-//
-// Every request gets its own AbortController and aborts its predecessor, so a slow
-// response for an old key (user A after switching to B) is dropped instead of shown.
-// Loading is derived from which key the stored result belongs to, never stored.
+// Shared core of the read hooks. `fetcher` must be stable (a module-level function).
+// Each request aborts the previous one, so a slow response for an old key (say, user A
+// after switching to B) is dropped rather than shown.
 export function useResource<K extends string | number, T>(
   key: K,
   fetcher: (key: K, signal: AbortSignal) => Promise<T>,
@@ -46,7 +44,7 @@ export function useResource<K extends string | number, T>(
       timer = undefined;
     };
 
-    // Hidden tabs schedule nothing: 50k idle tabs would otherwise keep polling.
+    // Hidden tabs do not poll.
     const scheduleNext = () => {
       stopTimer();
       if (poll && document.visibilityState === "visible") {

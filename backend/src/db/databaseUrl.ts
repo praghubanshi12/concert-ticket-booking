@@ -8,7 +8,7 @@ export interface DatabaseTarget {
 }
 
 // process.loadEnvFile does not expand ${VAR}, so the URL is assembled here instead of in .env.
-// Encoding matters: a password such as "admin!123!" or one with "@" would otherwise break the URL.
+// Credentials are encoded so characters such as "!" or "@" do not break the URL.
 export function buildDatabaseUrl(target: DatabaseTarget): string {
   const user = encodeURIComponent(target.user);
   const password = encodeURIComponent(target.password);

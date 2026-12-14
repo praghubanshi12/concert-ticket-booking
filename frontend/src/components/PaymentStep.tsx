@@ -3,8 +3,8 @@ import type { LineItem, LoweredTier } from "../selection";
 import { OrderLines } from "./BookingSummary";
 import { OrderChangedNotice } from "./OrderChangedNotice";
 
-// Payment is simulated (the assignment asks for success and failure only), so the buyer
-// picks the result. Nothing is held yet: the server claims the tickets when Pay is pressed.
+// Payment is simulated, so the buyer picks the result. Nothing is held yet; the server
+// claims the tickets when Pay is pressed.
 export function PaymentStep(props: {
   items: readonly LineItem[];
   // Tiers that availability polls cut below the buyer's choice while on this step.
@@ -20,8 +20,7 @@ export function PaymentStep(props: {
   const paymentId = useId();
   const blockedId = useId();
   const nothingLeft = props.items.length === 0;
-  // Paying is blocked until the buyer accepts a lowered order: nobody should pay for a
-  // different quantity than the one they agreed to.
+  // Paying is blocked until the buyer accepts a lowered order.
   const mustConfirm = props.changes.length > 0;
 
   return (

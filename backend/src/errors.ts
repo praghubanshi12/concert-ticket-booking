@@ -13,7 +13,7 @@ export const ERROR_CODE = Object.freeze({
 } as const);
 export type ErrorCode = (typeof ERROR_CODE)[keyof typeof ERROR_CODE];
 
-// The only code → status table. A Record makes the compiler reject a new code without a status.
+// HTTP status for each error code. The Record type makes a missing status a compile error.
 export const ERROR_STATUS: Readonly<Record<ErrorCode, number>> = Object.freeze({
   VALIDATION_ERROR: 400,
   PAYMENT_FAILED: 402,
@@ -26,7 +26,7 @@ export const ERROR_STATUS: Readonly<Record<ErrorCode, number>> = Object.freeze({
   INTERNAL_ERROR: 500,
 });
 
-// Services state the business outcome; only errorHandler turns it into a status and headers.
+// Services throw business errors; errorHandler maps them to HTTP responses.
 export class AppError extends Error {
   readonly code: ErrorCode;
   readonly retryAfterSeconds: number | undefined;
@@ -43,7 +43,7 @@ export class AppError extends Error {
   }
 }
 
-// Too large reuses VALIDATION_ERROR with 413 instead of adding an error code no client needs.
+// An oversized body reuses VALIDATION_ERROR with a 413 status.
 const PAYLOAD_TOO_LARGE_STATUS = 413;
 const BODY_TOO_LARGE = "entity.too.large";
 const BODY_ERROR_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
@@ -74,7 +74,6 @@ export const notFoundHandler: RequestHandler = () => {
   throw new AppError(ERROR_CODE.NOT_FOUND, "This endpoint does not exist.");
 };
 
-// The one place the error envelope is shaped.
 function sendError(
   res: Response,
   status: number,
@@ -113,7 +112,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
     return;
   }
 
-  // Detail goes to the log only: a 500 body never carries SQL, stack traces or internals.
+  // Details go to the log only; a 500 response never includes SQL or stack traces.
   req.log.error({ err }, "unhandled error");
   sendError(
     res,

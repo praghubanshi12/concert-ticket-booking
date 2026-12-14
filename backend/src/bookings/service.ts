@@ -35,15 +35,14 @@ export interface CreateBookingInput {
   body: CreateBookingBody;
 }
 
-// Short because a normal booking settles in milliseconds; the UI retries with the same key.
+// A booking normally settles in milliseconds, so a short wait is enough.
 const BOOKING_IN_PROGRESS_RETRY_AFTER_SECONDS = 1;
 
 type ClaimResult =
   | { kind: "claimed"; bookingId: string }
   | { kind: "existing"; booking: ExistingBooking };
 
-// Items in fixed tier order, so the same request hashes the same however the JSON is
-// ordered, and every claim visits tiers in the same order.
+// Fixed tier order: the hash ignores JSON order, and every claim locks tiers in the same order.
 function itemsInTierOrder(
   body: CreateBookingBody,
 ): { tier: Tier; quantity: number }[] {
@@ -52,8 +51,8 @@ function itemsInTierOrder(
   );
 }
 
-// Fingerprints the request so a reused key with a different body is caught. The parsed
-// body already has simulatePayment's default applied, so omitting it matches "success".
+// Detects a reused Idempotency-Key with a different body. simulatePayment is already
+// defaulted, so leaving it out hashes the same as "success".
 export function requestHash(
   concertId: number,
   body: CreateBookingBody,
@@ -86,8 +85,7 @@ export async function createBooking(
   const totalCents = totalCentsFor(body);
   const hash = requestHash(concertId, body);
 
-  // Transaction 1 (claim) commits before anything else happens. Nothing below runs
-  // inside it, so each request holds at most one pooled connection at a time.
+  // Transaction 1: claim the tickets and commit before paying.
   const claim = await withTransaction<ClaimResult>(async (client) => {
     const bookingId = await insertPendingBooking(client, {
       concertId,
@@ -104,8 +102,6 @@ export async function createBooking(
     }
 
     for (const item of itemsInTierOrder(body)) {
-      // concertId is the one the booking row was created with, so a booking can only
-      // ever hold tickets of its own concert.
       const claimed = await claimTickets(client, {
         concertId,
         tier: item.tier,
@@ -113,8 +109,8 @@ export async function createBooking(
         bookingId,
         holdMinutes: config.holdDurationMinutes,
       });
-      // Race: all or nothing. A short tier throws, withTransaction rolls back every
-      // hold taken so far and the booking row with them, and the same key can be retried.
+      // All or nothing: a short tier throws, which rolls back every hold taken so far
+      // and the booking row, so the same key can be retried.
       if (claimed.length < item.quantity) {
         throw new AppError(
           ERROR_CODE.INSUFFICIENT_TICKETS,
@@ -129,18 +125,16 @@ export async function createBooking(
     return resumeExistingBooking(claim.booking, hash);
   }
 
-  // Race: payment runs with no transaction open and no pooled connection held, so a slow
-  // provider cannot keep ticket rows locked or drain the pool for other buyers. The
-  // tickets stay reserved by their hold, which expires on its own if this process dies.
+  // Pay outside any transaction so a slow provider cannot keep rows locked or tie up the
+  // pool. The hold keeps the tickets reserved, and it expires on its own if this process dies.
   const payment = await chargeSimulated(totalCents, body.simulatePayment);
   return settleBooking(claim.bookingId, {
     paid: payment.ok,
-    // The claim is all or nothing, so it holds exactly the quantity requested.
     expectedTickets: body.items.reduce((sum, item) => sum + item.quantity, 0),
   });
 }
 
-// A retry with a key this user already used: answer as the first request did, without
+// A retry with a key this user already used: return the original outcome without
 // claiming or charging again.
 async function resumeExistingBooking(
   existing: ExistingBooking,
@@ -155,7 +149,7 @@ async function resumeExistingBooking(
   if (existing.status !== BOOKING_STATUS.PENDING) {
     return bookingOutcome(await findBookingView(existing.id));
   }
-  // The first request is still paying and its hold is live, so it will settle shortly.
+  // The first request is still paying, so ask the client to retry shortly.
   if (await hasLiveHold(existing.id)) {
     throw new AppError(
       ERROR_CODE.BOOKING_IN_PROGRESS,
@@ -163,8 +157,8 @@ async function resumeExistingBooking(
       { retryAfterSeconds: BOOKING_IN_PROGRESS_RETRY_AFTER_SECONDS },
     );
   }
-  // Pending with a lapsed hold: the first request died or gave up. Settle decides; if the
-  // original is settling right now, the booking lock makes this call return its outcome.
+  // The hold lapsed, so the first request died or gave up. If it is settling right now,
+  // the booking lock makes this call wait and return the same result.
   return settleBooking(existing.id, null);
 }
 
@@ -172,9 +166,9 @@ function logSimulatedRefund(bookingId: string, reason: string): void {
   logger.warn({ bookingId }, `simulated refund: ${reason}`);
 }
 
-// Transaction 2. Every path that finishes a booking comes through here, because they can
-// run at the same time for one booking. `null` means a retry found a lapsed hold and no
-// payment was made.
+// Transaction 2: settle. Every path that finishes a booking goes through here, since more
+// than one can run for the same booking at once. A null outcome means a retry found the
+// hold lapsed and nothing was charged.
 export async function settleBooking(
   bookingId: string,
   outcome: { paid: boolean; expectedTickets: number } | null,
@@ -182,7 +176,7 @@ export async function settleBooking(
   await withTransaction(async (client) => {
     const status = await lockBookingStatus(client, bookingId);
     if (status !== BOOKING_STATUS.PENDING) {
-      // Another request settled first; its outcome stands.
+      // Already settled by another request; that outcome stands.
       if (outcome?.paid && status !== BOOKING_STATUS.CONFIRMED) {
         logSimulatedRefund(bookingId, `booking already ${status}`);
       }
@@ -198,9 +192,8 @@ export async function settleBooking(
       return;
     }
 
-    // Everything else gives back what is still held: a failed payment (so failed buyers
-    // cannot hoard stock), a retry that found the hold lapsed, or a paid booking whose
-    // lapsed hold was partly resold, which must never be confirmed.
+    // Otherwise release whatever is still held: the payment failed, the hold lapsed, or
+    // some tickets were resold after the hold lapsed. None of these can be confirmed.
     await releaseHeldTickets(client, bookingId);
     await setBookingStatus(
       client,
@@ -217,8 +210,7 @@ export async function settleBooking(
   return bookingOutcome(await findBookingView(bookingId));
 }
 
-// Maps a settled booking to the response its first request got, so a replay with the
-// same key returns the same thing.
+// Returns the same response the first request got, so replays match.
 function bookingOutcome(booking: BookingView): BookingView {
   switch (booking.status) {
     case BOOKING_STATUS.CONFIRMED:

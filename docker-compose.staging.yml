@@ -1,9 +1,7 @@
-# Staging: layered on docker-compose.yml, which stays the dev setup with port 8080.
+# Staging overrides, layered on docker-compose.yml:
 #   docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --build
-# No port is published here: the server's running Traefik reaches the containers over the
-# external traefik-public network and routes by host name.
-# The database is the server's postgres-staging container, reached over its own network:
-# set POSTGRES_HOST=postgres-staging and POSTGRES_PORT=5432 in .env.
+# Traefik routes to the containers by host name over the traefik-public network, so no
+# port is published. Set POSTGRES_HOST=postgres-staging and POSTGRES_PORT=5432 in .env.
 services:
   setup:
     networks: [default, postgres-staging-network]
