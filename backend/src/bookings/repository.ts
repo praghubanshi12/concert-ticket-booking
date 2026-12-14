@@ -29,10 +29,9 @@ export interface ExistingBooking {
   status: BookingStatus;
 }
 
-// Race: the same Idempotency-Key sent twice at once (a double click). The unique
-// (user_id, idempotency_key) constraint makes the second insert wait until the first
-// request's claim transaction commits; it then conflicts and returns no row instead of
-// creating a second booking. Returns null on that conflict.
+// Two requests with the same Idempotency-Key at once (e.g. a double click): the unique
+// (user_id, idempotency_key) constraint makes the second insert wait for the first to
+// commit and then conflict. Returns null in that case instead of a second booking.
 export async function insertPendingBooking(
   client: pg.ClientBase,
   booking: {
@@ -60,8 +59,8 @@ export async function insertPendingBooking(
   return result.rows[0]?.id ?? null;
 }
 
-// A separate statement because ON CONFLICT DO NOTHING returns no row. Under READ
-// COMMITTED this new statement sees the row the insert waited for.
+// ON CONFLICT DO NOTHING returns no row, so read it separately. Under READ COMMITTED
+// this sees the row the insert waited for.
 export async function findBookingByKey(
   client: pg.ClientBase,
   userId: string,
@@ -80,12 +79,11 @@ export async function findBookingByKey(
   return { id: row.id, requestHash: row.request_hash, status: row.status };
 }
 
-// Race: many buyers want the same tier at once. FOR UPDATE locks each picked row until
-// the claim transaction ends, and SKIP LOCKED makes other buyers pass over rows already
-// locked instead of waiting on them, so two buyers can never pick the same ticket and
-// no buyer queues behind another. After taking each lock Postgres re-checks the WHERE
-// clause against the row's latest version, so a row sold a moment earlier is dropped.
-// The caller compares the returned count with the quantity and rolls back if short.
+// Many buyers can claim the same tier at once. FOR UPDATE locks the picked rows until the
+// transaction ends, and SKIP LOCKED makes other buyers skip those rows instead of waiting,
+// so no two buyers get the same ticket and nobody queues. Postgres re-checks the WHERE
+// clause after locking, so a row sold a moment earlier drops out. The caller rolls back
+// if fewer rows come back than requested.
 export async function claimTickets(
   client: pg.ClientBase,
   claim: {
@@ -121,10 +119,9 @@ export async function claimTickets(
   return result.rows;
 }
 
-// Race: payment success, payment failure and a retry of a lapsed hold can settle the
-// same booking at the same time. Locking the booking row first serialises them: the
-// second one waits here, then sees the first one's outcome. Settle always locks the
-// booking before its tickets; a fixed order means two settles cannot deadlock.
+// A payment result and a retry can try to settle the same booking at once. Locking the
+// booking row makes them take turns, and the later one sees the earlier outcome. Settle
+// always locks the booking before its tickets, so two settles cannot deadlock.
 export async function lockBookingStatus(
   client: pg.ClientBase,
   bookingId: string,
@@ -136,9 +133,9 @@ export async function lockBookingStatus(
   return result.rows[0]!.status;
 }
 
-// Race: the hold lapsed during a slow payment and another buyer claimed the tickets.
-// Those rows now carry the other booking's id, so they are not counted here; a count
-// below what was claimed means this booking lost them and must not be confirmed.
+// If the hold lapsed during a slow payment and another buyer took some of the tickets,
+// those rows now belong to the other booking. A count below what was claimed means this
+// booking must not be confirmed.
 export async function lockHeldTicketCount(
   client: pg.ClientBase,
   bookingId: string,
@@ -183,7 +180,7 @@ export async function setBookingStatus(
   ]);
 }
 
-// Lapsed means no held ticket of this booking is still inside its hold window.
+// True while any of the booking's held tickets is still inside its hold window.
 export async function hasLiveHold(bookingId: string): Promise<boolean> {
   const result = await pool.query<{ live: boolean }>(
     `SELECT EXISTS (
@@ -230,12 +227,9 @@ export interface UserBookingView extends BookingView {
   concertName: string;
 }
 
-// The buyer's bookings across all concerts, newest first, in one query. Tickets shown are
-// the ones the booking still owns: booked, or held inside the hold window. A pending
-// booking with no live hold left is shown as expired: a retry would settle it that way,
-// and a crashed request would otherwise leave it pending forever. No background job
-// rewrites the row. (A payment slower than the hold can still confirm it later if the
-// tickets were not resold; settle decides, this is a read-time view.)
+// A user's bookings across all concerts, newest first, with only the tickets each booking
+// still owns. A pending booking with no live hold is shown as expired, since a retry would
+// settle it that way. This is a read-time view; the row itself is not rewritten.
 export async function listBookingsForUser(
   userId: string,
 ): Promise<UserBookingView[]> {
@@ -257,7 +251,7 @@ export async function listBookingsForUser(
        ) AS tickets
      FROM bookings b
      JOIN concerts c ON c.id = b.concert_id
-     -- Live hold: the same test as hasLiveHold.
+     -- Same live-hold test as hasLiveHold.
      LEFT JOIN tickets t ON t.booking_id = b.id
        AND (t.status = $4 OR (t.status = $5 AND t.hold_expires_at > now()))
      WHERE b.user_id = $1

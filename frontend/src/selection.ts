@@ -6,8 +6,8 @@ import {
   type TierId,
 } from "./types";
 
-// Pure selection maths, no React. Only the selection itself is state; everything here is
-// derived in render, so it cannot drift from the latest availability.
+// Pure selection logic. Everything here is derived during render, so it always matches
+// the latest availability.
 
 export type Selection = Record<TierId, number>;
 
@@ -39,8 +39,7 @@ export function totalCents(items: readonly LineItem[]): number {
   return items.reduce((sum, item) => sum + item.subtotalCents, 0);
 }
 
-// Never ask for more than the latest count shows. After INSUFFICIENT_TICKETS the refetch
-// alone lowers what the buyer sees and submits.
+// Never ask for more than the latest count shows.
 export function clampToAvailable(
   selection: Selection,
   tiers: readonly TierAvailability[],
@@ -63,8 +62,8 @@ export interface LoweredTier {
   available: number;
 }
 
-// Tiers where the latest counts cut the buyer's choice. The buyer must see and accept
-// these before paying, so nobody pays for a different order than the one they chose.
+// Tiers where the latest counts fall below the buyer's choice. The buyer has to accept
+// these before paying.
 export function loweredTiers(
   selection: Selection,
   shown: Selection,

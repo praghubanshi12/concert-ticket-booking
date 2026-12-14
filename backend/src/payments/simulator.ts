@@ -5,8 +5,8 @@ import {
   type SimulatedPayment,
 } from "../constants/simulated-payment.js";
 
-// Stands in for a payment provider. The latency setting lets a manual check keep a
-// request in flight; tests keep it at 0 because latency hides a missing lock.
+// Stands in for a payment provider. Tests keep the latency at 0, since a delay can hide
+// a missing lock.
 export async function chargeSimulated(
   totalCents: number,
   outcome: SimulatedPayment,

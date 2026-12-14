@@ -24,7 +24,7 @@ bookingsRouter.post("/api/concerts/:concertId/bookings", async (req, res) => {
   res.status(201).json(booking);
 });
 
-// Mock users (no auth, per the assignment): whoever sends X-User-Id sees that user's bookings.
+// Mock users with no auth: any client can read a user's bookings by sending X-User-Id.
 bookingsRouter.get("/api/bookings", async (req, res) => {
   const userId = parseOrThrow(userIdHeader, req.get("X-User-Id"));
   res.json({ bookings: await listBookingsForUser(userId) });

@@ -1,5 +1,4 @@
-// The only place these strings are spelled in TypeScript. The CHECK constraint on
-// bookings.status in db/schema.sql must list the same values.
+// Must match the CHECK constraint on bookings.status in db/schema.sql.
 export const BOOKING_STATUS = Object.freeze({
   PENDING: "pending",
   CONFIRMED: "confirmed",

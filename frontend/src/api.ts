@@ -52,8 +52,7 @@ function parseRetryAfter(header: string | null): number | undefined {
   return header !== null && /^\d+$/.test(header) ? Number(header) : undefined;
 }
 
-// For callers that must store whatever a request threw. Anything that is not an ApiError
-// is a client bug, but the buyer still gets a message instead of a stuck page.
+// Turns anything a request threw into an ApiError, so the buyer always sees a message.
 export function toApiError(err: unknown): ApiError {
   return err instanceof ApiError
     ? err
@@ -68,8 +67,8 @@ function unexpectedResponse(response: Response): ApiError {
   );
 }
 
-// An aborted request is not an error: the caller asked to stop waiting and will drop the
-// result. Everything else becomes an ApiError so the UI has one shape to handle.
+// An abort is rethrown as is, since the caller drops the result. Everything else
+// becomes an ApiError.
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   let body: unknown;

@@ -1,9 +1,7 @@
-# The database is an existing Postgres server, not a container: its address and login come
-# from the root .env (POSTGRES_HOST, POSTGRES_PORT, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB).
-# Inside a container "localhost" is the container itself; for a server on this machine use
-# POSTGRES_HOST=host.docker.internal.
+# Connects to an existing Postgres server configured in the root .env (POSTGRES_*).
+# For a server on this machine, use POSTGRES_HOST=host.docker.internal.
 services:
-  # Applies the schema and seed once, then exits. Kept out of the API so replicas never race on DDL.
+  # Applies the schema and seed, then exits. Kept out of the API so replicas never race on DDL.
   setup:
     # Same image as api, built once by the api service.
     image: concert-ticket-booking-api
@@ -39,7 +37,7 @@ services:
       timeout: 3s
       retries: 30
 
-  # nginx serves the built UI and proxies /api and /health to api: the only published port.
+  # nginx serves the UI and proxies /api and /health. This is the only published port.
   web:
     build:
       context: .

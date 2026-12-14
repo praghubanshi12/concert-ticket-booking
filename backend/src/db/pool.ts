@@ -18,6 +18,7 @@ export async function withTransaction<T>(
   fn: (client: pg.PoolClient) => Promise<T>,
 ): Promise<T> {
   const client = await pool.connect();
+  let broken = false;
   try {
     await client.query("BEGIN");
     const result = await fn(client);
@@ -25,10 +26,12 @@ export async function withTransaction<T>(
     return result;
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {
-      // The connection itself may be broken; the original error is the one worth reporting.
+      // The connection is broken: report the original error, and destroy the client below
+      // so the pool never hands it to another request.
+      broken = true;
     });
     throw err;
   } finally {
-    client.release();
+    client.release(broken);
   }
 }

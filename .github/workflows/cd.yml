@@ -1,0 +1,83 @@
+name: CD (staging)
+
+# Called by ci.yml after checks pass on a push to dev, or run manually from the Actions tab.
+# (workflow_run would only fire once this file is on the default branch.)
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL || 'https://concert.pranayaraghubanshi.com' }}
+    # Two deploys must never run docker compose on the server at once; a queued one waits.
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+
+    # The server builds images from a checkout of this exact commit, using its own untracked
+    # .env. No registry is involved, and only the SSH key leaves GitHub.
+    env:
+      SHA: ${{ github.sha }}
+      APP_DIR: ${{ vars.STAGING_APP_DIR || '~/concert-ticket-booking' }}
+      STAGING_URL: ${{ vars.STAGING_URL || 'https://concert.pranayaraghubanshi.com' }}
+
+    steps:
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          # Pinned host key, not ssh-keyscan at deploy time, so a spoofed host is refused.
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Deploy commit to the server
+        env:
+          SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+          SSH_PORT: ${{ secrets.STAGING_SSH_PORT || '22' }}
+        # The quoted heredoc runs on the server as written; SHA and APP_DIR go in as arguments.
+        run: |
+          ssh -i ~/.ssh/id_deploy -p "$SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "$SSH_USER@$SSH_HOST" bash -s -- "$SHA" "$APP_DIR" <<'REMOTE'
+          set -euo pipefail
+          sha="$1"
+          cd "${2/#\~/$HOME}"
+          test -f .env || { echo "missing .env in $PWD" >&2; exit 1; }
+
+          git fetch --prune origin
+          git checkout --force --detach "$sha"
+
+          compose="docker compose -f docker-compose.yml -f docker-compose.staging.yml"
+          # setup reapplies the idempotent schema and seed; api waits for it, web waits for a healthy api.
+          $compose up -d --build --remove-orphans
+          $compose ps
+          docker image prune -f
+          REMOTE
+
+      # Through Traefik and nginx to the api, whose /health also queries Postgres.
+      - name: Smoke test /health
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 5 "$STAGING_URL/health"; then
+              echo
+              exit 0
+            fi
+            echo "attempt $attempt: not healthy yet"
+            sleep 5
+          done
+          echo "staging did not become healthy at $STAGING_URL/health" >&2
+          exit 1
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/id_deploy

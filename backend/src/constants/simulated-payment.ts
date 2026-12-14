@@ -1,5 +1,4 @@
-// What the reviewer asks the payment simulator to do. Named as a simulation so it can
-// never be mistaken for real payment data.
+// The outcome a client asks the payment simulator for. Not real payment data.
 export const SIMULATED_PAYMENT = Object.freeze({
   SUCCESS: "success",
   FAILURE: "failure",

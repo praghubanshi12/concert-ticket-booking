@@ -24,11 +24,11 @@ import { TierCard } from "./TierCard";
 
 type Step = "order" | "payment";
 
-// Rendered with key `${concertId}:${userId}`: a switch remounts it, which clears the
-// selection, the step, the attempt and the idempotency key in one go.
+// Keyed by `${concertId}:${userId}`, so switching either one remounts the panel and clears
+// the selection, step, attempt and idempotency key.
 //
-// The steps are views of one page, not routes: while a booking is in flight its key lives
-// in memory, and a reload or Back must not be able to resend or lose it.
+// The steps are views on one page rather than routes, so a reload or Back cannot resend
+// or lose an in-flight key.
 export function BookingPanel(props: {
   concert: Concert;
   userId: string;
@@ -46,10 +46,10 @@ export function BookingPanel(props: {
   // Uses only stable functions, so a copy captured before a wait is never stale.
   const onSettled = (outcome: SettledAttempt) => {
     if (outcome.kind === "booked") setSelection(emptySelection());
-    // Fewer tickets left or the hold lapsed: the buyer fixes it on the order page, where
-    // the refetched counts lower the selection by themselves.
+    // Not enough tickets or the hold lapsed: go back to the order page, where the refreshed
+    // counts lower the selection.
     if (outcome.kind === "rejected") setStep("order");
-    // Any answer can change counts or add a row to My bookings (a failed payment too).
+    // Any answer can change the counts or add a row to My bookings.
     refetch();
     onBookingsChanged();
   };
@@ -59,9 +59,8 @@ export function BookingPanel(props: {
   });
   const { attempt } = booking;
 
-  // Before the first load the list is empty, so nothing can be selected or paid for.
   const tiers = tickets.data ?? [];
-  // What the buyer sees and submits never exceeds the latest counts.
+  // Never show or submit more than is currently available.
   const shown = clampToAvailable(selection, tiers);
   const items = lineItems(shown, tiers);
   const changes = loweredTiers(selection, shown);
@@ -77,23 +76,22 @@ export function BookingPanel(props: {
 
   const changeQuantity = (tier: TierId, delta: 1 | -1) => {
     booking.reset();
-    // From `shown`, so + and − always move the number the buyer sees.
+    // Based on `shown`, so + and − change the number the buyer sees.
     setSelection((current) => ({
       ...clampToAvailable(current, tiers),
       [tier]: shown[tier] + delta,
     }));
   };
 
-  // The buyer agrees to the lowered order; it becomes their choice, so it cannot creep
-  // back up if held tickets are released later.
+  // Accepting makes the lowered order the buyer's choice, so it does not creep back up if
+  // tickets are released later.
   const acceptChanges = () => {
     booking.reset();
     setSelection(shown);
   };
 
   const pay = (simulateFailure: boolean) => {
-    // The Pay buttons are disabled while the order differs from the buyer's choice; this
-    // keeps the rule even if a click lands on a stale render.
+    // The Pay buttons are already disabled here; this guards against a click on a stale render.
     if (changes.length > 0) return;
     booking.submit(toBookingBody(shown, simulateFailure));
   };
@@ -139,7 +137,7 @@ export function BookingPanel(props: {
         <section aria-labelledby="choose-heading">
           <h2 id="choose-heading">Choose tickets</h2>
           <p className="muted">
-            Up to {MAX_QUANTITY_PER_TIER} per tier. All prices in USD.
+            Up to {MAX_QUANTITY_PER_TIER} per tier. All the prices in USD.
           </p>
           {staleNotice}
           {tickets.isLoading ? (
@@ -171,7 +169,7 @@ export function BookingPanel(props: {
       </div>
       <aside className="order-aside">
         {attempt.kind === "rejected" ? (
-          // Already says the order was updated; a second notice would repeat it.
+          // The error already mentions the updated order, so skip the separate notice.
           <OrderErrorNotice error={attempt.error} />
         ) : (
           changes.length > 0 && (

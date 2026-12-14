@@ -1,4 +1,4 @@
-// Kept apart from API start-up so several API replicas never race to change the schema.
+// Runs separately from API start-up so replicas never race to change the schema.
 //   setup.ts          apply the schema, then seed (the default; docker compose runs this)
 //   setup.ts schema   apply the schema only
 //   setup.ts seed     seed only; the schema must already exist
@@ -44,11 +44,11 @@ async function ticketCounts(client: pg.ClientBase) {
 
 try {
   const counts = await withTransaction(async (client) => {
-    // Two setups at once (a compose restart, two terminals) would both find no concert and
-    // both seed it. The lock makes the second wait; it then sees the first one's rows and skips.
+    // Two setups at once (a compose restart, two terminals) would both seed. The lock makes
+    // the second one wait and then skip.
     await client.query("SELECT pg_advisory_xact_lock($1)", [SETUP_LOCK_KEY]);
     if (command === "reset") {
-      // Restarts the ids too, so concerts are 1 and 2 again.
+      // Also resets the ids, so concerts are 1 and 2 again.
       await dropSchema(client);
     }
     if (command !== "seed") {

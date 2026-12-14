@@ -3,7 +3,7 @@ import { MOCK_USERS } from "../config";
 
 export type MockUser = (typeof MOCK_USERS)[number];
 
-// Users are mocked (no auth, per the assignment): the chosen id is sent as X-User-Id.
+// Mock users; the chosen id is sent as X-User-Id.
 export function UserSwitcher(props: {
   userId: MockUser;
   disabled: boolean;

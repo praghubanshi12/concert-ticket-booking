@@ -2,11 +2,9 @@ import { TICKET_STATUS } from "../constants/ticket-status.js";
 import { TIER_PRICES_CENTS, TIERS, type Tier } from "../constants/tiers.js";
 import { pool } from "../db/pool.js";
 
-// The one definition of "can be sold now": free, or held by a booking whose hold has
-// lapsed. Anything that counts available tickets must use it too, so a count can never
-// disagree with what the claim would take.
-// Built from constants rather than parameters because it is spliced into queries with
-// different parameter numbering; it contains no request data.
+// The single definition of "available": free, or held with a lapsed hold. Counts use it
+// too, so they always agree with what a claim would take. Built from constants only, with
+// no request data, so it is safe to splice into queries.
 export const AVAILABLE_PREDICATE = `(status = '${TICKET_STATUS.AVAILABLE}' OR (status = '${TICKET_STATUS.HELD}' AND hold_expires_at < now()))`;
 
 export interface AvailableTicket {
@@ -21,10 +19,9 @@ export interface TierAvailability {
   tickets: AvailableTicket[];
 }
 
-// Every tier in fixed order, from one indexed query; a sold-out tier comes back as 0 and
-// [] rather than vanishing. Reads take no locks, so browsing never waits on a booking.
-// The list is a snapshot: the claim decides, and SKIP LOCKED can still pass over a row
-// listed here that another buyer is claiming at that moment.
+// Every tier in fixed order; a sold-out tier returns 0 and an empty list. Reads take no
+// locks, so browsing never waits on a booking. This is a snapshot; the claim has the
+// final say.
 export async function listAvailability(
   concertId: number,
 ): Promise<TierAvailability[]> {

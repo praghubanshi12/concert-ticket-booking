@@ -9,23 +9,20 @@ import {
 import { sameBody } from "../selection";
 import { ERROR_CODE, type BookingView, type CreateBookingBody } from "../types";
 
-// The client half of the double-booking guarantee, kept in one file. It is the only code
-// that creates, keeps or discards an idempotency key, and the only caller of createBooking.
+// Client side of the double-booking protection. This is the only code that creates, keeps
+// or discards an idempotency key, and the only caller of createBooking.
 
 export type BookingAttempt =
   | { kind: "idle" }
   | { kind: "submitting" }
   | { kind: "waiting"; retryAfterSeconds: number }
   | { kind: "booked"; booking: BookingView }
-  // No answer, or one that does not say whether the booking happened. Retry resends the key.
+  // No answer, or one that does not say whether it booked. Retry reuses the key.
   | { kind: "outcomeUnknown"; error: ApiError }
-  // The simulated payment was declined and the tickets were released.
   | { kind: "paymentFailed"; error: ApiError }
-  // Refused before payment (fewer tickets left, hold lapsed, a bad request): the buyer
-  // fixes it on the order page.
+  // Refused (not enough tickets, hold lapsed, bad request); the buyer adjusts the order.
   | { kind: "rejected"; error: ApiError };
 
-// The request is over and the panel can react.
 export type SettledAttempt = Exclude<
   BookingAttempt,
   { kind: "idle" } | { kind: "submitting" } | { kind: "waiting" }
@@ -39,8 +36,8 @@ type BookingEvent =
 
 const IDLE: BookingAttempt = { kind: "idle" };
 
-// Every transition in one pure function. A response can only land on a request that is
-// still running, so a late answer can never overwrite a reset.
+// A response only applies while its request is still running, so a late answer cannot
+// overwrite a reset.
 export function bookingAttemptReducer(
   state: BookingAttempt,
   event: BookingEvent,
@@ -59,8 +56,8 @@ export function bookingAttemptReducer(
   }
 }
 
-// No answer, or one that does not say whether the booking happened: the same key must be
-// sent again, so the server can replay the result instead of booking twice.
+// When the outcome is unknown, the same key has to be resent so the server replays the
+// result instead of booking twice.
 function isOutcomeUnknown(error: ApiError): boolean {
   return (
     error.status === 0 ||
@@ -70,17 +67,15 @@ function isOutcomeUnknown(error: ApiError): boolean {
 }
 
 interface InProgressWait {
-  // When the first BOOKING_IN_PROGRESS for the current key arrived.
+  // When the first BOOKING_IN_PROGRESS for this key arrived.
   since: number | null;
   count: number;
 }
 
 const NO_WAIT: InProgressWait = { since: null, count: 0 };
 
-// The delay before re-sending, or null once the wait has gone past MAX_IN_PROGRESS_WAIT_MS.
-// Wait n (from 0) is Retry-After doubled n times, capped, plus jitter, so tabs that hit the
-// same in-progress booking after an API restart do not retry in lockstep. The server ends
-// the wait itself once the hold lapses; the cap means the client does not depend on that.
+// Backoff for BOOKING_IN_PROGRESS: Retry-After doubled each time, capped, plus jitter so
+// tabs do not retry in lockstep. Returns null once MAX_IN_PROGRESS_WAIT_MS has passed.
 function nextInProgressWait(
   wait: InProgressWait,
   error: ApiError,
@@ -109,8 +104,7 @@ export function useCreateBooking(
   reset(): void;
 } {
   const [attempt, dispatch] = useReducer(bookingAttemptReducer, IDLE);
-  // The key belongs to one request body: the server answers the same key with a different
-  // body with 422 IDEMPOTENCY_KEY_REUSED.
+  // One key per request body; the server rejects a reused key with a different body (422).
   const keyRef = useRef<string | null>(null);
   const bodyRef = useRef<CreateBookingBody | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -118,12 +112,11 @@ export function useCreateBooking(
   const waitRef = useRef<InProgressWait>(NO_WAIT);
   const { onSettled, onBusyChange } = callbacks;
 
-  // Unmounting (concert or user switch remounts the panel) stops the timer and stops
-  // waiting for the response. The server still finishes the request, which is why the
-  // switchers are disabled while a booking is busy.
+  // Unmounting stops waiting for the response, but the server still finishes the request.
+  // That is why the concert and user switchers are disabled while a booking is busy.
   useEffect(() => stopPending, []);
 
-  // Refs only, so the copy the unmount effect captured on first render still works.
+  // Uses refs only, so the copy captured by the unmount effect stays valid.
   function stopPending() {
     abortRef.current?.abort();
     abortRef.current = null;
@@ -162,8 +155,7 @@ export function useCreateBooking(
     });
   };
 
-  // Always sends the stored body with the stored key, read from refs at send time, never
-  // from a closure captured before a wait.
+  // Reads the key and body from refs at send time, never from a stale closure.
   const send = () => {
     const key = keyRef.current;
     const body = bodyRef.current;
@@ -203,14 +195,13 @@ export function useCreateBooking(
     );
   };
 
-  // The guard reads refs, not `attempt`: refs change in the same tick as the click, while
-  // `attempt` seen by a handler can lag a render. A double click sends one request.
+  // Checks refs rather than `attempt`, which can lag a render, so a double click sends
+  // only one request.
   const isBusy = () => abortRef.current !== null || timerRef.current !== null;
 
   const submit = (body: CreateBookingBody) => {
     if (isBusy()) return;
-    // The body can change with no handler running (a poll lowers the shown quantity), so
-    // the check happens here, not only in the stepper handlers.
+    // A poll can lower the quantity without any handler running, so compare bodies here.
     if (bodyRef.current !== null && !sameBody(body, bodyRef.current)) {
       discardKey();
     }

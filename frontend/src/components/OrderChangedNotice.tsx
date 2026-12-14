@@ -10,18 +10,14 @@ function describe(change: LoweredTier): string {
     : `${name}: ${gone} of the ${change.chosen} you selected ${gone === 1 ? "is" : "are"} sold out, ${change.available} left.`;
 }
 
-// Shown on the order page and the payment step when other buyers took tickets the buyer
-// had chosen. role="alert" so a screen reader announces it the moment it appears.
-//
-// The order is only ever lowered within a tier, never moved to another tier: picking a
-// different tier is the buyer's decision, made on the order page.
+// Shown when other buyers took tickets the buyer had chosen. The order is only lowered
+// within a tier, never moved to another one; that choice is left to the buyer.
 export function OrderChangedNotice(props: {
   changes: readonly LoweredTier[];
   // Tickets the buyer chose across all tiers, and how many of them are still available.
   chosenCount: number;
   remainingCount: number;
-  // On the payment step: the buyer either accepts the lowered order or goes back to change
-  // it. Paying is blocked until they accept. Absent on the order page itself.
+  // Payment step only: accept the lowered order or go back and change it.
   actions?: { onAccept(): void; onChangeOrder(): void };
 }) {
   const { chosenCount, remainingCount } = props;

@@ -1,7 +1,5 @@
-// Hand-written mirror of the backend contract. When one of these backend files changes,
-// change this file too: backend/src/bookings/schemas.ts, backend/src/concerts/repository.ts,
-// backend/src/tickets/repository.ts, backend/src/bookings/repository.ts, backend/src/errors.ts
-// and the constants in backend/src/constants/.
+// Hand-written copy of the API types. Keep it in sync with the backend's schemas,
+// repositories, errors.ts and constants/.
 
 export const TIER = Object.freeze({
   VIP: "VIP",
