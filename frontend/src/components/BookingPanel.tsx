@@ -137,7 +137,7 @@ export function BookingPanel(props: {
         <section aria-labelledby="choose-heading">
           <h2 id="choose-heading">Choose tickets</h2>
           <p className="muted">
-            Up to {MAX_QUANTITY_PER_TIER} per tier. All prices in USD.
+            Up to {MAX_QUANTITY_PER_TIER} per tier. All the prices in USD.
           </p>
           {staleNotice}
           {tickets.isLoading ? (

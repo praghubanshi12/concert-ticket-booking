@@ -1,4 +1,4 @@
-// Always USD, whatever the viewer's locale; the page says "All prices in USD" because a
+// Always USD, whatever the viewer's locale; the page says "All the prices in USD" because a
 // bare "$" is ambiguous outside the US.
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency",
