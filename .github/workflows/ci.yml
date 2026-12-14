@@ -16,7 +16,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
-    # No test settings here: backend/vitest.config.ts owns them, so CI and local runs match.
+    # Throwaway Postgres for the tests. No database secrets are passed, so staging is never reached.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: concert_booking_test
+          # Read by pg_isready inside the container, so the health check needs no credentials.
+          PGUSER: test
+          PGDATABASE: concert_booking_test
+        ports:
+          - 5432:5432
+        # Over TCP: on a fresh volume the socket answers before the real server is up.
+        options: >-
+          --health-cmd "pg_isready -h localhost"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # Test settings live in backend/vitest.config.ts; the workflow only says where the database is.
     steps:
       - name: Check out code
         uses: actions/checkout@v7
@@ -39,8 +59,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      # The database layer is an in-memory fake (backend/test/fakeDb.ts), so no Postgres here.
-      - name: Test
+      - name: Test against Postgres 16
+        env:
+          TEST_DATABASE_URL: postgres://test:test@localhost:5432/concert_booking_test
         run: npm test
 
       - name: Build
